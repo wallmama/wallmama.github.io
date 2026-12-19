@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google-site-verification" content="ZY63LbCbsyjAQzP1dPkogjUu_ahBY5bMHkI6t80KKMM" />
+  <title>Clash Meta (Mihomo) &amp; Sing-box 分流规则离线生成器</title>
+  <meta name="description" content="可视化勾选 AI 服务（OpenAI/Claude/Gemini）、开发工具、海外流媒体与国内直连白名单，一键生成标准 Clash Meta YAML 与 Sing-box JSON 分流规则，纯浏览器本地运行。">
+  <link rel="canonical" href="https://wallmama.github.io/tools/clash-rules/">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/">WallMama Docs</a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="/">技术总览</a>
+        <a href="/protocols/">协议对比</a>
+        <a href="/tools/" class="active">离线工具箱</a>
+        <a href="/zh-tw/">繁體中文</a>
+        <a href="/en/">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Clash Meta &amp; Sing-box 分流规则生成器</h1>
+    <p class="lead">按业务场景勾选常用域名组，自定义代理策略组名称和额外直连/代理域名，实时生成可直接粘贴进配置文件的 Clash Meta (Mihomo) <code>rules:</code> 或 Sing-box <code>route.rules</code>。</p>
+    <p class="meta-line"><span class="badge">100% 本地离线生成</span> 无需登录 · <a href="/tools/">查看全部工具</a></p>
+
+    <h2>1. 选择内置分流场景</h2>
+    <div class="card-grid" id="groupGrid">
+      <label class="card" style="cursor:pointer;display:block;">
+        <input type="checkbox" class="grp" value="ai" checked> <strong>AI 服务（OpenAI / Claude / Gemini）</strong>
+        <p style="margin-top:6px;">openai.com, chatgpt.com, anthropic.com, claude.ai, gemini.google.com, perplexity.ai</p>
+      </label>
+      <label class="card" style="cursor:pointer;display:block;">
+        <input type="checkbox" class="grp" value="dev" checked> <strong>开发生态（GitHub / Docker / NPM）</strong>
+        <p style="margin-top:6px;">github.com, githubusercontent.com, docker.io, npmjs.org, pypi.org, stackoverflow.com</p>
+      </label>
+      <label class="card" style="cursor:pointer;display:block;">
+        <input type="checkbox" class="grp" value="stream" checked> <strong>流媒体（YouTube / Netflix / Spotify）</strong>
+        <p style="margin-top:6px;">youtube.com, googlevideo.com, netflix.com, nflxvideo.net, spotify.com, disneyplus.com</p>
+      </label>
+      <label class="card" style="cursor:pointer;display:block;">
+        <input type="checkbox" class="grp" value="google" checked> <strong>Google &amp; 通讯（Telegram / X / Discord）</strong>
+        <p style="margin-top:6px;">google.com, gstatic.com, telegram.org, t.me, x.com, discord.com</p>
+      </label>
+      <label class="card" style="cursor:pointer;display:block;">
+        <input type="checkbox" class="grp" value="cn_direct" checked> <strong>国内高频直连 + GEOIP CN</strong>
+        <p style="margin-top:6px;">LAN 私有网段、.cn 域名、国内常见云与办公域名及 GEOIP,CN,DIRECT</p>
+      </label>
+      <label class="card" style="cursor:pointer;display:block;">
+        <input type="checkbox" class="grp" value="ad_reject"> <strong>基础广告域名拦截（REJECT）</strong>
+        <p style="margin-top:6px;">doubleclick.net, googlesyndication.com, googleadservices.com, umeng.com</p>
+      </label>
+    </div>
+
+    <h2>2. 策略组名称与自定义域名</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px;">
+      <div>
+        <label for="proxyGroup" style="display:block;font-size:0.88rem;font-weight:600;margin-bottom:4px;">默认代理策略组名：</label>
+        <input id="proxyGroup" type="text" value="PROXY" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+      </div>
+      <div>
+        <label for="aiGroup" style="display:block;font-size:0.88rem;font-weight:600;margin-bottom:4px;">AI 专用策略组名（留空跟随默认）：</label>
+        <input id="aiGroup" type="text" value="AI-US" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+      </div>
+      <div>
+        <label for="finalMode" style="display:block;font-size:0.88rem;font-weight:600;margin-bottom:4px;">兜底规则（MATCH / final）：</label>
+        <select id="finalMode" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
+          <option value="proxy" selected>黑名单外全走代理（白名单模式，推荐）</option>
+          <option value="direct">仅命中规则走代理（黑名单模式）</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:16px;">
+      <div>
+        <label for="customProxy" style="display:block;font-size:0.88rem;font-weight:600;margin-bottom:4px;">额外强制走代理的域名（每行一个）：</label>
+        <textarea id="customProxy" class="tool-input" style="min-height:80px;" placeholder="example.org&#10;api.myservice.dev"></textarea>
+      </div>
+      <div>
+        <label for="customDirect" style="display:block;font-size:0.88rem;font-weight:600;margin-bottom:4px;">额外强制直连的域名（每行一个）：</label>
+        <textarea id="customDirect" class="tool-input" style="min-height:80px;" placeholder="intranet.company.com&#10;nas.home.arpa"></textarea>
+      </div>
+    </div>
+
+    <h2>3. Clash Meta (Mihomo) YAML 输出</h2>
+    <div class="btn-row">
+      <button class="btn primary" id="btnCopyClash" type="button">复制 Clash YAML</button>
+    </div>
+    <pre><code id="clashOut"></code></pre>
+
+    <h2>4. Sing-box JSON <code>route.rules</code> 输出</h2>
+    <div class="btn-row">
+      <button class="btn primary" id="btnCopySingbox" type="button">复制 Sing-box JSON</button>
+    </div>
+    <pre><code id="singboxOut"></code></pre>
+
+    <div class="callout">
+      小技巧：把 AI 服务单独分流到美国/日本/新加坡原生 IP 节点（如 <code>AI-US</code>），能有效避免香港节点访问 ChatGPT / Claude 时遇到地区不支持报错。需要排查节点地区与协议参数可前往 <a href="/tools/sub-decoder/">Base64 订阅批量解码器</a>。
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <a href="/tools/">&larr; 返回工具箱</a> · <a href="/tools/uri-parser/">节点解析器</a> · <a href="/protocols/">协议对比</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+
+      const PRESETS = {
+        ai: ['openai.com', 'chatgpt.com', 'oaistatic.com', 'oaiusercontent.com', 'anthropic.com', 'claude.ai', 'gemini.google.com', 'generativelanguage.googleapis.com', 'perplexity.ai'],
+        dev: ['github.com', 'githubusercontent.com', 'githubassets.com', 'docker.io', 'docker.com', 'npmjs.org', 'pypi.org', 'stackoverflow.com', 'cloudflare.com'],
+        stream: ['youtube.com', 'youtu.be', 'googlevideo.com', 'ytimg.com', 'netflix.com', 'nflxvideo.net', 'spotify.com', 'disneyplus.com'],
+        google: ['google.com', 'gstatic.com', 'googleapis.com', 'gmail.com', 'telegram.org', 't.me', 'x.com', 'twitter.com', 'discord.com', 'discordapp.com'],
+        cn_direct: ['cn', 'qq.com', 'weixin.qq.com', 'wechat.com', 'baidu.com', 'taobao.com', 'tmall.com', 'jd.com', 'alipay.com', 'bilibili.com', 'zhihu.com', 'feishu.cn', 'dingtalk.com'],
+        ad_reject: ['doubleclick.net', 'googlesyndication.com', 'googleadservices.com', 'umeng.com', 'pangolin-sdk-toutiao.com']
+      };
+
+      function parseDomainList(text) {
+        return text.split(/[\r\n,;\s]+/).map(s => s.trim().replace(/^\.+/, '').toLowerCase()).filter(Boolean);
+      }
+
+      function generate() {
+        const selected = new Set(Array.from(document.querySelectorAll('.grp:checked')).map(el => el.value));
+        const proxy = ($('proxyGroup').value.trim() || 'PROXY');
+        const ai = ($('aiGroup').value.trim() || proxy);
+        const finalTarget = $('finalMode').value === 'proxy' ? proxy : 'DIRECT';
+        const customP = parseDomainList($('customProxy').value);
+        const customD = parseDomainList($('customDirect').value);
+
+        const clashLines = ['rules:'];
+        const sbRules = [];
+
+        if (selected.has('ad_reject')) {
+          clashLines.push('  # Basic Ad Reject');
+          PRESETS.ad_reject.forEach(d => clashLines.push(`  - DOMAIN-SUFFIX,${d},REJECT`));
+          sbRules.push({ domain_suffix: PRESETS.ad_reject, action: 'reject' });
+        }
+
+        if (customD.length) {
+          clashLines.push('  # Custom Direct');
+          customD.forEach(d => clashLines.push(`  - DOMAIN-SUFFIX,${d},DIRECT`));
+          sbRules.push({ domain_suffix: customD, outbound: 'direct' });
+        }
+
+        if (customP.length) {
+          clashLines.push('  # Custom Proxy');
+          customP.forEach(d => clashLines.push(`  - DOMAIN-SUFFIX,${d},${proxy}`));
+          sbRules.push({ domain_suffix: customP, outbound: proxy });
+        }
+
+        if (selected.has('ai')) {
+          clashLines.push('  # AI Services');
+          PRESETS.ai.forEach(d => clashLines.push(`  - DOMAIN-SUFFIX,${d},${ai}`));
+          sbRules.push({ domain_suffix: PRESETS.ai, outbound: ai });
+        }
+
+        for (const [key, label] of [['dev', 'Developer Tools'], ['stream', 'Streaming'], ['google', 'Google & Social']]) {
+          if (selected.has(key)) {
+            clashLines.push(`  # ${label}`);
+            PRESETS[key].forEach(d => clashLines.push(`  - DOMAIN-SUFFIX,${d},${proxy}`));
+            sbRules.push({ domain_suffix: PRESETS[key], outbound: proxy });
+          }
+        }
+
+        if (selected.has('cn_direct')) {
+          clashLines.push('  # LAN & China Direct');
+          clashLines.push('  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve');
+          clashLines.push('  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve');
+          clashLines.push('  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve');
+          clashLines.push('  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve');
+          PRESETS.cn_direct.forEach(d => clashLines.push(`  - DOMAIN-SUFFIX,${d},DIRECT`));
+          clashLines.push('  - GEOIP,CN,DIRECT');
+          sbRules.push({ ip_is_private: true, outbound: 'direct' });
+          sbRules.push({ domain_suffix: PRESETS.cn_direct, outbound: 'direct' });
+          sbRules.push({ rule_set: 'geoip-cn', outbound: 'direct' });
+        }
+
+        clashLines.push(`  - MATCH,${finalTarget}`);
+
+        $('clashOut').textContent = clashLines.join('\n');
+        $('singboxOut').textContent = JSON.stringify({
+          route: {
+            rules: sbRules,
+            final: finalTarget === 'DIRECT' ? 'direct' : finalTarget
+          }
+        }, null, 2);
+      }
+
+      async function copyText(id, btn) {
+        try {
+          await navigator.clipboard.writeText($(id).textContent);
+          const old = btn.textContent;
+          btn.textContent = '已复制';
+          setTimeout(() => { btn.textContent = old; }, 1400);
+        } catch {
+          alert('复制失败，请手动选中复制。');
+        }
+      }
+
+      document.querySelectorAll('.grp').forEach(el => el.addEventListener('change', generate));
+      ['proxyGroup', 'aiGroup', 'finalMode', 'customProxy', 'customDirect'].forEach(id => {
+        $(id).addEventListener('input', generate);
+        $(id).addEventListener('change', generate);
+      });
+      $('btnCopyClash').addEventListener('click', (e) => copyText('clashOut', e.target));
+      $('btnCopySingbox').addEventListener('click', (e) => copyText('singboxOut', e.target));
+      generate();
+    })();
+  </script>
+</body>
+</html>

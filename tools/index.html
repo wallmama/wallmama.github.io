@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google-site-verification" content="ZY63LbCbsyjAQzP1dPkogjUu_ahBY5bMHkI6t80KKMM" />
+  <title>免费纯前端代理离线工具箱：节点解析 / Base64 订阅解码 / Clash 分流规则生成</title>
+  <meta name="description" content="100% 浏览器本地离线运行的开源代理调试工具箱，包含代理节点 URI 解析器、Base64 订阅内容批量解码器与 Clash Meta / Sing-box 分流规则生成器，零数据上传。">
+  <link rel="canonical" href="https://wallmama.github.io/tools/">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/">WallMama Docs</a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="/">技术总览</a>
+        <a href="/protocols/">协议对比</a>
+        <a href="/tools/" class="active">离线工具箱</a>
+        <a href="/zh-tw/">繁體中文</a>
+        <a href="/en/">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>纯前端代理离线工具箱</h1>
+    <p class="lead">面向自建节点玩家与代理配置维护者的免费静态小工具。全部代码开源托管在 GitHub Pages，所有解码与生成均在浏览器本地完成，断网亦可正常使用。</p>
+    <p class="meta-line"><span class="badge">零后端 · 零上传 · 无追踪</span> · 最近更新：2026-12-19</p>
+
+    <div class="card-grid">
+      <div class="card">
+        <h3>1. 代理节点 URI 离线解析器</h3>
+        <p>支持 VLESS Reality、VMess、Trojan、Shadowsocks、Hysteria 2 与 TUIC 链接，一键核对参数并导出 Clash Meta YAML 与 Sing-box JSON 节点片段。</p>
+        <a href="/tools/uri-parser/">打开节点解析器 &rarr;</a>
+      </div>
+      <div class="card">
+        <h3>2. Base64 订阅内容批量解码器</h3>
+        <p>将 Base64 编码的订阅文本在本地批量还原为明文节点清单，自动统计协议分布、检测重复节点，并支持按关键词筛选导出。</p>
+        <a href="/tools/sub-decoder/">打开订阅解码器 &rarr;</a>
+      </div>
+      <div class="card">
+        <h3>3. Clash Meta / Sing-box 分流规则生成器</h3>
+        <p>可视化勾选 AI 服务、流媒体、开发工具与自定义域名，一键生成可直接粘贴进配置文件的标准 YAML 或 JSON 分流规则。</p>
+        <a href="/tools/clash-rules/">打开规则生成器 &rarr;</a>
+      </div>
+    </div>
+
+    <div class="callout">
+      安全提示：不要把包含个人密码或 UUID 的真实订阅链接粘贴到来源不明的在线后端转换网站。本站所有工具均无任何 <code>fetch</code> 或表单提交逻辑，打开浏览器开发者工具 Network 面板即可验证零外发请求。
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <a href="/">&larr; 返回技术总览</a> · <a href="/protocols/">协议对比</a> · <a href="https://github.com/wallmama/wallmama.github.io" rel="noopener">GitHub 源码</a>
+    </div>
+  </footer>
+</body>
+</html>

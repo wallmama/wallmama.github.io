@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google-site-verification" content="ZY63LbCbsyjAQzP1dPkogjUu_ahBY5bMHkI6t80KKMM" />
+  <title>Base64 代理订阅离线批量解码器：节点清单统计与关键词筛选</title>
+  <meta name="description" content="纯浏览器本地离线解码 Base64 代理订阅密文，自动解析 VLESS/VMess/Trojan/SS/Hysteria2 节点列表、统计协议分布、去重并支持按地区或关键词筛选导出。">
+  <link rel="canonical" href="https://wallmama.github.io/tools/sub-decoder/">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/">WallMama Docs</a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="/">技术总览</a>
+        <a href="/protocols/">协议对比</a>
+        <a href="/tools/" class="active">离线工具箱</a>
+        <a href="/zh-tw/">繁體中文</a>
+        <a href="/en/">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Base64 代理订阅离线批量解码器</h1>
+    <p class="lead">将通过浏览器或 <code>curl</code> 获取的 Base64 订阅原文粘贴到下方，本地离线还原所有节点链接，自动统计协议构成、检查重复项，并支持按地区或协议筛选后重新编码。</p>
+    <p class="meta-line"><span class="badge">100% 本地离线解码</span> 不发起任何网络请求 · <a href="/tools/">查看全部工具</a></p>
+
+    <label for="subInput" style="display:block;font-weight:600;margin-bottom:6px;">粘贴 Base64 订阅原文（或直接粘贴多行节点 URI）：</label>
+    <textarea id="subInput" class="tool-input" placeholder="粘贴整段 Base64 字符串，或每行一条 vless:// / vmess:// / trojan:// / ss:// / hy2:// 链接..."></textarea>
+
+    <div class="btn-row">
+      <button class="btn primary" id="btnDecode" type="button">本地解码分析</button>
+      <button class="btn" id="btnDemo" type="button">填入演示订阅</button>
+      <button class="btn" id="btnClear" type="button">清空</button>
+    </div>
+
+    <div id="errBox" class="err-box" style="display:none;"></div>
+
+    <div id="outWrap" style="display:none;">
+      <h2>订阅概览</h2>
+      <p id="summaryLine" class="meta-line"></p>
+
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;">
+        <label for="filterInput" style="font-size:0.9rem;font-weight:600;">关键词筛选（地区/协议/域名）：</label>
+        <input id="filterInput" type="text" placeholder="如 HK / JP / vless / hy2" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);min-width:220px;">
+        <label style="font-size:0.88rem;"><input type="checkbox" id="chkDedup" checked> 自动去重</label>
+        <button class="btn" id="btnCopyPlain" type="button">复制筛选后明文</button>
+        <button class="btn" id="btnCopyB64" type="button">重新 Base64 编码并复制</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>#</th><th>协议</th><th>备注名</th><th>服务器</th><th>端口</th></tr>
+          </thead>
+          <tbody id="nodesBody"></tbody>
+        </table>
+      </div>
+
+      <h2>筛选后的节点明文清单</h2>
+      <pre><code id="plainOut"></code></pre>
+    </div>
+
+    <h2>常见用途</h2>
+    <ul>
+      <li>排查订阅内是否混入失效端口、过期协议（如旧版 SS/SSR）或重复节点。</li>
+      <li>只保留特定地区（例如日本、新加坡、美国）节点后重新 Base64 编码，精简客户端节点列表。</li>
+      <li>需要深挖单条节点的 Reality 公钥、SNI 或转成 Clash / Sing-box 配置？可配合 <a href="/tools/uri-parser/">节点 URI 离线解析器</a> 使用。</li>
+    </ul>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <a href="/tools/">&larr; 返回工具箱</a> · <a href="/tools/uri-parser/">节点解析器</a> · <a href="/tools/clash-rules/">分流规则生成器</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+      let parsedNodes = [];
+
+      function b64ToUtf8(str) {
+        let s = str.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+        while (s.length % 4) s += '=';
+        const bin = atob(s);
+        const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+        return new TextDecoder('utf-8').decode(bytes);
+      }
+
+      function utf8ToB64(str) {
+        const bytes = new TextEncoder().encode(str);
+        let bin = '';
+        for (const b of bytes) bin += String.fromCharCode(b);
+        return btoa(bin);
+      }
+
+      function quickInspect(line) {
+        const m = line.match(/^([a-z0-9+.-]+):\/\//i);
+        const proto = m ? m[1].toLowerCase() : 'unknown';
+        let name = '-', server = '-', port = '-';
+        try {
+          if (proto === 'vmess') {
+            const j = JSON.parse(b64ToUtf8(line.slice(8).split('#')[0]));
+            name = j.ps || '-';
+            server = j.add || '-';
+            port = String(j.port || '-');
+          } else if (proto === 'ss') {
+            const [body, hash] = line.slice(5).split('#');
+            name = hash ? decodeURIComponent(hash) : '-';
+            const main = body.split('?')[0];
+            const hostPort = main.includes('@') ? main.split('@')[1] : b64ToUtf8(main).split('@').pop();
+            const u = new URL('http://' + hostPort);
+            server = u.hostname.replace(/^\[|\]$/g, '');
+            port = u.port || '-';
+          } else if (['vless', 'trojan', 'hy2', 'hysteria2', 'tuic', 'ssr'].includes(proto)) {
+            const u = new URL(line.replace(/^[a-z0-9+.-]+:\/\//i, 'http://'));
+            server = u.hostname.replace(/^\[|\]$/g, '');
+            port = u.port || '443';
+            name = u.hash ? decodeURIComponent(u.hash.slice(1)) : '-';
+          }
+        } catch {}
+        return { proto, name, server, port, raw: line };
+      }
+
+      function renderFiltered() {
+        const kw = $('filterInput').value.trim().toLowerCase();
+        const dedup = $('chkDedup').checked;
+        const seen = new Set();
+        const list = [];
+        for (const n of parsedNodes) {
+          if (dedup && seen.has(n.raw)) continue;
+          seen.add(n.raw);
+          const hay = `${n.proto} ${n.name} ${n.server} ${n.port}`.toLowerCase();
+          if (kw && !hay.includes(kw)) continue;
+          list.push(n);
+        }
+
+        const counts = {};
+        for (const n of list) counts[n.proto] = (counts[n.proto] || 0) + 1;
+        const breakdown = Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join(' · ');
+        $('summaryLine').textContent = `总计 ${parsedNodes.length} 条，当前显示 ${list.length} 条${breakdown ? '（' + breakdown + '）' : ''}`;
+
+        const tbody = $('nodesBody');
+        tbody.innerHTML = '';
+        list.forEach((n, idx) => {
+          const tr = document.createElement('tr');
+          [String(idx + 1), n.proto, n.name, n.server, n.port].forEach((val, col) => {
+            const td = document.createElement('td');
+            if (col === 1 || col === 3 || col === 4) {
+              const c = document.createElement('code');
+              c.textContent = val;
+              td.appendChild(c);
+            } else {
+              td.textContent = val;
+            }
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        $('plainOut').textContent = list.map(x => x.raw).join('\n');
+      }
+
+      function decodeInput() {
+        $('errBox').style.display = 'none';
+        const raw = $('subInput').value.trim();
+        if (!raw) {
+          $('errBox').textContent = '请先粘贴 Base64 订阅内容或节点链接。';
+          $('errBox').style.display = 'block';
+          $('outWrap').style.display = 'none';
+          return;
+        }
+        let text = raw;
+        if (!/^(vless|vmess|trojan|ss|ssr|hy2|hysteria2|tuic):\/\//im.test(raw)) {
+          try {
+            text = b64ToUtf8(raw);
+          } catch (e) {
+            $('errBox').textContent = 'Base64 解码失败：输入既不是有效 Base64，也未包含标准节点协议前缀。';
+            $('errBox').style.display = 'block';
+            $('outWrap').style.display = 'none';
+            return;
+          }
+        }
+        const lines = text.split(/\r?\n/).map(s => s.trim()).filter(s => /^[a-z0-9+.-]+:\/\//i.test(s));
+        if (!lines.length) {
+          $('errBox').textContent = '解码成功，但未在内容中发现标准节点 URI（vless/vmess/trojan/ss/hy2/tuic）。';
+          $('errBox').style.display = 'block';
+          $('outWrap').style.display = 'none';
+          return;
+        }
+        parsedNodes = lines.map(quickInspect);
+        $('outWrap').style.display = 'block';
+        renderFiltered();
+      }
+
+      async function copyText(str, btn) {
+        try {
+          await navigator.clipboard.writeText(str);
+          const old = btn.textContent;
+          btn.textContent = '已复制';
+          setTimeout(() => { btn.textContent = old; }, 1400);
+        } catch {
+          alert('复制失败，请手动选中复制。');
+        }
+      }
+
+      $('btnDecode').addEventListener('click', decodeInput);
+      $('filterInput').addEventListener('input', renderFiltered);
+      $('chkDedup').addEventListener('change', renderFiltered);
+      $('btnCopyPlain').addEventListener('click', (e) => copyText($('plainOut').textContent, e.target));
+      $('btnCopyB64').addEventListener('click', (e) => copyText(utf8ToB64($('plainOut').textContent), e.target));
+      $('btnClear').addEventListener('click', () => {
+        $('subInput').value = '';
+        $('filterInput').value = '';
+        $('outWrap').style.display = 'none';
+        $('errBox').style.display = 'none';
+      });
+      $('btnDemo').addEventListener('click', () => {
+        const sampleLines = [
+          'vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?encryption=none&security=reality&sni=www.cloudflare.com&fp=chrome&pbk=DemoKey123#JP-Tokyo-Reality-01',
+          'hy2://demo-pass@203.0.113.20:443?sni=sg.example.com#SG-Hysteria2-02',
+          'trojan://demo-secret@203.0.113.30:443?sni=hk.example.com#HK-Trojan-03',
+          'ss://YWVzLTI1Ni1nY206ZGVtb3Bhc3M=@203.0.113.40:8388#US-LosAngeles-SS-04',
+          'hy2://demo-pass@203.0.113.20:443?sni=sg.example.com#SG-Hysteria2-02'
+        ].join('\n');
+        $('subInput').value = utf8ToB64(sampleLines);
+        decodeInput();
+      });
+    })();
+  </script>
+</body>
+</html>

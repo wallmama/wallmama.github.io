@@ -16,7 +16,7 @@
       <nav class="nav-links" aria-label="主导航">
         <a href="/">技术总览</a>
         <a href="/protocols/">协议对比</a>
-        <a href="/tools/uri-parser/" class="active">节点解析工具</a>
+        <a href="/tools/" class="active">离线工具箱</a>
         <a href="/zh-tw/">繁體中文</a>
         <a href="/en/">English</a>
       </nav>
@@ -26,7 +26,7 @@
   <main class="wrap">
     <h1>代理节点链接离线解析器（Proxy URI Parser）</h1>
     <p class="lead">支持 <code>vless://</code>、<code>vmess://</code>、<code>trojan://</code>、<code>ss://</code>、<code>hy2://</code> / <code>hysteria2://</code>、<code>tuic://</code> 节点链接本地解析，一键转换成 Clash Meta (Mihomo) YAML 与 Sing-box JSON 配置片段。</p>
-    <p class="meta-line"><span class="badge">100% 纯前端离线运行</span> 所有解析均在你的浏览器内存中完成，不向任何服务器发送节点信息，可断网使用。</p>
+    <p class="meta-line"><span class="badge">100% 纯前端离线运行</span> 所有解析均在你的浏览器内存中完成，不向任何服务器发送节点信息 · <a href="/tools/">查看全部工具</a></p>
 
     <label for="uriInput" style="display:block;font-weight:600;margin-bottom:6px;">粘贴节点分享链接（URI）：</label>
     <textarea id="uriInput" class="tool-input" placeholder="例如：vless://uuid@example.com:443?encryption=none&amp;flow=xtls-rprx-vision&amp;security=reality&amp;sni=www.example.com&amp;fp=chrome&amp;pbk=...#NodeName"></textarea>
@@ -76,7 +76,7 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <a href="/">&larr; 返回技术总览</a> · <a href="/protocols/">协议对比</a> · <a href="https://github.com/wallmama/wallmama.github.io" rel="noopener">GitHub 源码</a>
+      <a href="/tools/">&larr; 返回工具箱</a> · <a href="/tools/sub-decoder/">Base64 订阅解码器</a> · <a href="/tools/clash-rules/">分流规则生成器</a> · <a href="/protocols/">协议对比</a>
     </div>
   </footer>
 
