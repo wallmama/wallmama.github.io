@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google-site-verification" content="ZY63LbCbsyjAQzP1dPkogjUu_ahBY5bMHkI6t80KKMM" />
+  <title>2026 主流抗审查代理协议技术对比：VLESS Reality / Hysteria 2 / Trojan / WireGuard</title>
+  <meta name="description" content="系统对比 VLESS Reality、Hysteria 2、Trojan、AnyTLS 与 WireGuard 的底层传输机制、TLS 指纹特征、抗主动探测能力与部署注意事项。">
+  <link rel="canonical" href="https://wallmama.github.io/protocols/">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/">WallMama Docs</a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="/">技术总览</a>
+        <a href="/protocols/" class="active">协议对比</a>
+        <a href="/tools/uri-parser/">节点解析工具</a>
+        <a href="/zh-tw/">繁體中文</a>
+        <a href="/en/">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>2026 主流抗审查代理协议技术对比</h1>
+    <p class="lead">从传输层协议、TLS 握手伪装、抗主动探测机制以及丢包网络吞吐表现四个维度，梳理当前主流代理协议的工程取舍。</p>
+    <p class="meta-line">最近更新：2026-12-19 · 配合 <a href="/tools/uri-parser/">离线节点链接解析器</a> 使用更高效</p>
+
+    <h2>一、核心协议参数速查矩阵</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>协议</th>
+            <th>传输层</th>
+            <th>抗探测机制</th>
+            <th>弱网 / 高丢包表现</th>
+            <th>典型部署成本</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>VLESS + Reality</td>
+            <td>TCP (XTLS-Vision)</td>
+            <td>借用真实目标站 TLS 证书与握手指纹，消除自有域名特征</td>
+            <td>中等（依赖线路质量与 BBR 拥塞控制）</td>
+            <td>低（无需购买域名和申请证书）</td>
+          </tr>
+          <tr>
+            <td>Hysteria 2</td>
+            <td>UDP (QUIC + Brutal)</td>
+            <td>伪装为标准 HTTP/3 流量，未认证请求回落到正常网站</td>
+            <td>极强（主动速率控制对抗高丢包）</td>
+            <td>低（需域名证书或自签+跳过校验）</td>
+          </tr>
+          <tr>
+            <td>Trojan</td>
+            <td>TCP (标准 TLS 1.3)</td>
+            <td>标准 HTTPS 握手，非法路径透明回落到伪装 Web 服务</td>
+            <td>中等（容易出现 TLS-in-TLS 嵌套特征）</td>
+            <td>中（需独立域名 + 正常伪装站点）</td>
+          </tr>
+          <tr>
+            <td>AnyTLS</td>
+            <td>TCP (TLS + 填充)</td>
+            <td>针对 TLS-in-TLS 流量包长分布进行动态填充与连接复用</td>
+            <td>较好（减少首包握手与指纹特征）</td>
+            <td>中（需较新 Sing-box / Mihomo 内核）</td>
+          </tr>
+          <tr>
+            <td>WireGuard</td>
+            <td>UDP (Noise 协议栈)</td>
+            <td>无原生伪装，握手包特征高度固定，极易被 DPI 识别阻断</td>
+            <td>在无干扰网络中极快，受干扰网络中不稳定</td>
+            <td>极低（适合内网组网或叠加外层隧道）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>二、VLESS + XTLS-Vision + Reality 要点</h2>
+    <p>Reality 通过在服务端与合法目标网站之间中继 TLS 握手，使得中间审查设备看到的是真实大站的证书链与 JA3/JA4 指纹，同时配合 XTLS-Vision 对内层 TLS 握手流量进行流控填充，避免出现明显的「TLS 套 TLS」包长特征。</p>
+    <ul>
+      <li>目标伪装站选择原则：需支持 TLS 1.3 与 H2、尽量与 VPS 处于同一自治系统或相邻机房以降低额外延迟、避免使用容易被阻断或套了强制跳转的站点。</li>
+      <li>深入的握手原理拆解与实测配置范例，可查阅 <a href="https://www.wallmama.com/vless-reality-china/">VLESS Reality 协议实测与配置详解</a>。</li>
+    </ul>
+
+    <h2>三、Hysteria 2 在高丢包跨境线路中的角色</h2>
+    <p>传统基于 TCP 拥塞控制的协议在跨境公网丢包率超过 3% 时吞吐量会断崖下跌。Hysteria 2 基于 QUIC 实现，通过 Brutal 拥塞控制算法按预设带宽持续发包，在普通廉价直连线路上仍能跑出可观的 4K 视频速度。</p>
+    <ul>
+      <li>注意事项：部分国内运营商在晚高峰对跨境 UDP 流量实施 QoS 限速或随机丢包，因此生产环境建议采用「TCP (VLESS Reality) 主用 + UDP (Hysteria 2) 备用」的双协议方案。</li>
+      <li>关于 Hysteria 2 的端口跳跃（Port Hopping）与带宽参数调优细节，可延伸阅读 <a href="https://www.wallmama.com/hysteria2-china/">Hysteria 2 协议特性与抗限速指南</a>。</li>
+    </ul>
+
+    <h2>四、WireGuard 为什么不建议裸连过墙？</h2>
+    <p>WireGuard 凭借内核级实现和极简代码库成为现代企业 VPN 和个人回家的首选，但其固定长度的握手包与纯 UDP 协议特征在跨境场景下极易被精确匹配拦截。若确实需要 WireGuard 的二层/三层组网能力，一般需要套壳混淆或仅在无审查网络中使用；更多兼容性分析可见 <a href="https://www.wallmama.com/wireguard-china/">WireGuard 在中国的可用性实测</a>。</p>
+
+    <h2>五、客户端生态与调试建议</h2>
+    <p>目前跨平台客户端主要围绕 <code>sing-box</code> 与 <code>mihomo (Clash Meta)</code> 两大开源内核演进。若需要查阅主流客户端、海外开发工具与周边软件的完整索引，可访问 <a href="https://www.fanqiang.how/">Fanqiang.how 工具与教程目录</a>；拿到节点分享链接后，也可直接在本站的 <a href="/tools/uri-parser/">节点链接离线解析工具</a> 中转换成标准 YAML 或 JSON 片段检查字段。</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <a href="/">&larr; 返回技术总览</a> · <a href="/tools/uri-parser/">节点解析工具</a> · <a href="/zh-tw/">繁體中文</a> · <a href="/en/">English</a>
+    </div>
+  </footer>
+</body>
+</html>

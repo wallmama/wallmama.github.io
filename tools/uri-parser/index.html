@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google-site-verification" content="ZY63LbCbsyjAQzP1dPkogjUu_ahBY5bMHkI6t80KKMM" />
+  <title>代理节点链接离线解析器：VLESS / VMess / Trojan / SS / Hysteria2 转 Clash &amp; Sing-box</title>
+  <meta name="description" content="纯浏览器本地离线解析 VLESS Reality、VMess、Trojan、Shadowsocks、Hysteria 2 与 TUIC 节点分享链接，零数据上传，一键导出 Clash Meta (Mihomo) YAML 与 Sing-box JSON 配置片段。">
+  <link rel="canonical" href="https://wallmama.github.io/tools/uri-parser/">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/">WallMama Docs</a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="/">技术总览</a>
+        <a href="/protocols/">协议对比</a>
+        <a href="/tools/uri-parser/" class="active">节点解析工具</a>
+        <a href="/zh-tw/">繁體中文</a>
+        <a href="/en/">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>代理节点链接离线解析器（Proxy URI Parser）</h1>
+    <p class="lead">支持 <code>vless://</code>、<code>vmess://</code>、<code>trojan://</code>、<code>ss://</code>、<code>hy2://</code> / <code>hysteria2://</code>、<code>tuic://</code> 节点链接本地解析，一键转换成 Clash Meta (Mihomo) YAML 与 Sing-box JSON 配置片段。</p>
+    <p class="meta-line"><span class="badge">100% 纯前端离线运行</span> 所有解析均在你的浏览器内存中完成，不向任何服务器发送节点信息，可断网使用。</p>
+
+    <label for="uriInput" style="display:block;font-weight:600;margin-bottom:6px;">粘贴节点分享链接（URI）：</label>
+    <textarea id="uriInput" class="tool-input" placeholder="例如：vless://uuid@example.com:443?encryption=none&amp;flow=xtls-rprx-vision&amp;security=reality&amp;sni=www.example.com&amp;fp=chrome&amp;pbk=...#NodeName"></textarea>
+
+    <div class="btn-row">
+      <button class="btn primary" id="btnParse" type="button">解析链接</button>
+      <button class="btn" id="btnSampleVless" type="button">填入 VLESS Reality 示例</button>
+      <button class="btn" id="btnSampleHy2" type="button">填入 Hysteria 2 示例</button>
+      <button class="btn" id="btnSampleVmess" type="button">填入 VMess WS 示例</button>
+      <button class="btn" id="btnClear" type="button">清空</button>
+    </div>
+
+    <div id="errBox" class="err-box" style="display:none;"></div>
+
+    <div id="resultArea" style="display:none;">
+      <h2>解析字段明细</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th style="width:200px;">参数名</th><th>解析值</th></tr>
+          </thead>
+          <tbody id="fieldsBody"></tbody>
+        </table>
+      </div>
+
+      <h2>Clash Meta (Mihomo) YAML 节点片段</h2>
+      <div class="btn-row">
+        <button class="btn" id="btnCopyClash" type="button">复制 Clash YAML</button>
+      </div>
+      <pre><code id="clashOut"></code></pre>
+
+      <h2>Sing-box JSON Outbound 片段</h2>
+      <div class="btn-row">
+        <button class="btn" id="btnCopySingbox" type="button">复制 Sing-box JSON</button>
+      </div>
+      <pre><code id="singboxOut"></code></pre>
+    </div>
+
+    <h2>支持协议与排查说明</h2>
+    <ul>
+      <li>VLESS Reality：自动提取 <code>sni</code>、<code>fp</code> (client-fingerprint)、<code>pbk</code> (public-key)、<code>sid</code> (short-id) 与 <code>flow</code>，方便排查粘贴漏字符导致的握手失败。</li>
+      <li>Hysteria 2：兼容 <code>hy2://</code> 与 <code>hysteria2://</code> 前缀，自动解析 <code>obfs</code>、<code>obfs-password</code>、<code>sni</code> 与 <code>insecure</code> 字段。</li>
+      <li>Shadowsocks：同时兼容新版 SIP002 格式与传统整段 Base64 格式。</li>
+      <li>想了解不同协议在弱网和抗探测场景下的差异，可继续阅读 <a href="/protocols/">2026 主流抗审查代理协议技术对比</a>。</li>
+    </ul>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <a href="/">&larr; 返回技术总览</a> · <a href="/protocols/">协议对比</a> · <a href="https://github.com/wallmama/wallmama.github.io" rel="noopener">GitHub 源码</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+
+      function decodeB64(str) {
+        let s = str.trim().replace(/-/g, '+').replace(/_/g, '/');
+        while (s.length % 4) s += '=';
+        const bin = atob(s);
+        const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+        return new TextDecoder('utf-8').decode(bytes);
+      }
+
+      function yamlVal(v) {
+        if (typeof v === 'boolean' || typeof v === 'number') return String(v);
+        if (Array.isArray(v)) return '[' + v.map(yamlVal).join(', ') + ']';
+        const s = String(v);
+        if (/^[a-zA-Z0-9._:/-]+$/.test(s) && !['true','false','null','yes','no'].includes(s.toLowerCase())) {
+          return s;
+        }
+        return JSON.stringify(s);
+      }
+
+      function toYaml(obj, indent = 0) {
+        const pad = ' '.repeat(indent);
+        const lines = [];
+        for (const [k, v] of Object.entries(obj)) {
+          if (v === undefined || v === null || v === '') continue;
+          if (typeof v === 'object' && !Array.isArray(v)) {
+            const sub = toYaml(v, indent + 2);
+            if (sub) lines.push(`${pad}${k}:\n${sub}`);
+          } else {
+            lines.push(`${pad}${k}: ${yamlVal(v)}`);
+          }
+        }
+        return lines.join('\n');
+      }
+
+      function parseUri(raw) {
+        const line = raw.trim().split(/\r?\n/)[0].trim();
+        if (!line) throw new Error('请输入一条节点链接。');
+        const schemeMatch = line.match(/^([a-z0-9+.-]+):\/\//i);
+        if (!schemeMatch) throw new Error('未识别到协议前缀（需以 vless://、vmess://、trojan://、ss://、hy2:// 或 tuic:// 开头）。');
+        const scheme = schemeMatch[1].toLowerCase();
+
+        if (scheme === 'vmess') {
+          const payload = line.slice(8).split('#')[0];
+          const j = JSON.parse(decodeB64(payload));
+          const tls = String(j.tls || '').toLowerCase() === 'tls';
+          const net = (j.net || 'tcp').toLowerCase();
+          const port = Number(j.port);
+          const name = j.ps || `${j.add}:${port}`;
+          const fields = {
+            protocol: 'vmess',
+            name,
+            server: j.add,
+            port,
+            uuid: j.id,
+            alterId: Number(j.aid || 0),
+            cipher: j.scy || 'auto',
+            network: net,
+            tls,
+            sni: j.sni || j.host || '',
+            host: j.host || '',
+            path: j.path || '',
+            fingerprint: j.fp || ''
+          };
+          const clash = {
+            name, type: 'vmess', server: j.add, port, uuid: j.id,
+            alterId: fields.alterId, cipher: fields.cipher, tls, udp: true,
+            servername: fields.sni || undefined,
+            'client-fingerprint': fields.fingerprint || undefined,
+            network: net !== 'tcp' ? net : undefined,
+            'ws-opts': net === 'ws' ? { path: fields.path || '/', headers: fields.host ? { Host: fields.host } : undefined } : undefined
+          };
+          const singbox = {
+            type: 'vmess', tag: name, server: j.add, server_port: port,
+            uuid: j.id, security: fields.cipher, alter_id: fields.alterId,
+            ...(tls ? { tls: { enabled: true, ...(fields.sni ? { server_name: fields.sni } : {}) } } : {}),
+            ...(net === 'ws' ? { transport: { type: 'ws', path: fields.path || '/', ...(fields.host ? { headers: { Host: fields.host } } : {}) } } : {})
+          };
+          return { fields, clash, singbox };
+        }
+
+        if (scheme === 'ss') {
+          const bodyAndHash = line.slice(5);
+          const [beforeHash, hashPart] = bodyAndHash.split('#');
+          const name = hashPart ? decodeURIComponent(hashPart) : 'SS Node';
+          const [mainPart] = beforeHash.split('?');
+          let method, password, server, port;
+          if (mainPart.includes('@')) {
+            const [userInfo, hostPort] = mainPart.split('@');
+            const decoded = userInfo.includes(':') ? decodeURIComponent(userInfo) : decodeB64(userInfo);
+            const sep = decoded.indexOf(':');
+            method = decoded.slice(0, sep);
+            password = decoded.slice(sep + 1);
+            const u = new URL('http://' + hostPort);
+            server = u.hostname.replace(/^\[|\]$/g, '');
+            port = Number(u.port);
+          } else {
+            const decoded = decodeB64(mainPart);
+            const atIdx = decoded.lastIndexOf('@');
+            const creds = decoded.slice(0, atIdx);
+            const hostPort = decoded.slice(atIdx + 1);
+            const sep = creds.indexOf(':');
+            method = creds.slice(0, sep);
+            password = creds.slice(sep + 1);
+            const u = new URL('http://' + hostPort);
+            server = u.hostname.replace(/^\[|\]$/g, '');
+            port = Number(u.port);
+          }
+          const fields = { protocol: 'shadowsocks', name, server, port, cipher: method, password };
+          const clash = { name, type: 'ss', server, port, cipher: method, password, udp: true };
+          const singbox = { type: 'shadowsocks', tag: name, server, server_port: port, method, password };
+          return { fields, clash, singbox };
+        }
+
+        // Standard URL-like schemes: vless, trojan, hy2, hysteria2, tuic
+        const u = new URL(line.replace(/^(vless|trojan|hy2|hysteria2|tuic):\/\//i, 'http://'));
+        const q = u.searchParams;
+        const server = u.hostname.replace(/^\[|\]$/g, '');
+        const port = Number(u.port || 443);
+        const name = u.hash ? decodeURIComponent(u.hash.slice(1)) : `${scheme}-${server}:${port}`;
+        const user = decodeURIComponent(u.username || '');
+        const pass = decodeURIComponent(u.password || '');
+
+        if (scheme === 'vless') {
+          const security = (q.get('security') || 'none').toLowerCase();
+          const net = (q.get('type') || 'tcp').toLowerCase();
+          const sni = q.get('sni') || '';
+          const fp = q.get('fp') || '';
+          const flow = q.get('flow') || '';
+          const pbk = q.get('pbk') || '';
+          const sid = q.get('sid') || '';
+          const path = q.get('path') || '';
+          const host = q.get('host') || '';
+          const serviceName = q.get('serviceName') || '';
+          const fields = {
+            protocol: 'vless', name, server, port, uuid: user,
+            security, network: net, flow, sni, fingerprint: fp,
+            'public-key (pbk)': pbk, 'short-id (sid)': sid,
+            host, path, serviceName
+          };
+          const clash = {
+            name, type: 'vless', server, port, uuid: user, udp: true,
+            tls: security === 'tls' || security === 'reality',
+            flow: flow || undefined,
+            servername: sni || undefined,
+            'client-fingerprint': fp || undefined,
+            network: net !== 'tcp' ? net : undefined,
+            'reality-opts': security === 'reality' ? { 'public-key': pbk, 'short-id': sid || undefined } : undefined,
+            'ws-opts': net === 'ws' ? { path: path || '/', headers: host ? { Host: host } : undefined } : undefined,
+            'grpc-opts': net === 'grpc' ? { 'grpc-service-name': serviceName } : undefined
+          };
+          const singbox = {
+            type: 'vless', tag: name, server, server_port: port, uuid: user,
+            ...(flow ? { flow } : {}),
+            ...(security === 'tls' || security === 'reality' ? {
+              tls: {
+                enabled: true,
+                ...(sni ? { server_name: sni } : {}),
+                ...(fp ? { utls: { enabled: true, fingerprint: fp } } : {}),
+                ...(security === 'reality' ? { reality: { enabled: true, public_key: pbk, ...(sid ? { short_id: sid } : {}) } } : {})
+              }
+            } : {}),
+            ...(net === 'ws' ? { transport: { type: 'ws', path: path || '/', ...(host ? { headers: { Host: host } } : {}) } } : {}),
+            ...(net === 'grpc' ? { transport: { type: 'grpc', service_name: serviceName } } : {})
+          };
+          return { fields, clash, singbox };
+        }
+
+        if (scheme === 'trojan') {
+          const sni = q.get('sni') || q.get('peer') || server;
+          const net = (q.get('type') || 'tcp').toLowerCase();
+          const insecure = q.get('allowInsecure') === '1' || q.get('insecure') === '1';
+          const fp = q.get('fp') || '';
+          const path = q.get('path') || '';
+          const host = q.get('host') || '';
+          const fields = { protocol: 'trojan', name, server, port, password: user, network: net, sni, fingerprint: fp, skipCertVerify: insecure, host, path };
+          const clash = {
+            name, type: 'trojan', server, port, password: user, udp: true,
+            sni, 'skip-cert-verify': insecure || undefined,
+            'client-fingerprint': fp || undefined,
+            network: net !== 'tcp' ? net : undefined,
+            'ws-opts': net === 'ws' ? { path: path || '/', headers: host ? { Host: host } : undefined } : undefined
+          };
+          const singbox = {
+            type: 'trojan', tag: name, server, server_port: port, password: user,
+            tls: { enabled: true, server_name: sni, ...(insecure ? { insecure: true } : {}) }
+          };
+          return { fields, clash, singbox };
+        }
+
+        if (scheme === 'hy2' || scheme === 'hysteria2') {
+          const sni = q.get('sni') || server;
+          const insecure = q.get('insecure') === '1';
+          const obfs = q.get('obfs') || '';
+          const obfsPass = q.get('obfs-password') || '';
+          const mport = q.get('mport') || '';
+          const fields = { protocol: 'hysteria2', name, server, port, password: user, sni, skipCertVerify: insecure, obfs, 'obfs-password': obfsPass, mport };
+          const clash = {
+            name, type: 'hysteria2', server, port, password: user, sni,
+            'skip-cert-verify': insecure || undefined,
+            obfs: obfs || undefined,
+            'obfs-password': obfsPass || undefined,
+            ports: mport || undefined
+          };
+          const singbox = {
+            type: 'hysteria2', tag: name, server, server_port: port, password: user,
+            ...(obfs ? { obfs: { type: obfs, password: obfsPass } } : {}),
+            tls: { enabled: true, server_name: sni, ...(insecure ? { insecure: true } : {}) }
+          };
+          return { fields, clash, singbox };
+        }
+
+        if (scheme === 'tuic') {
+          const sni = q.get('sni') || server;
+          const cc = q.get('congestion_control') || 'bbr';
+          const alpn = q.get('alpn') ? q.get('alpn').split(',') : ['h3'];
+          const fields = { protocol: 'tuic', name, server, port, uuid: user, password: pass, sni, congestionControl: cc, alpn: alpn.join(', ') };
+          const clash = { name, type: 'tuic', server, port, uuid: user, password: pass, sni, 'congestion-controller': cc, alpn, udp: true };
+          const singbox = {
+            type: 'tuic', tag: name, server, server_port: port, uuid: user, password: pass,
+            congestion_control: cc, tls: { enabled: true, server_name: sni, alpn }
+          };
+          return { fields, clash, singbox };
+        }
+
+        throw new Error(`暂不支持协议：${scheme}`);
+      }
+
+      function render() {
+        $('errBox').style.display = 'none';
+        try {
+          const { fields, clash, singbox } = parseUri($('uriInput').value);
+          const tbody = $('fieldsBody');
+          tbody.innerHTML = '';
+          for (const [k, v] of Object.entries(fields)) {
+            if (v === '' || v === undefined || v === null) continue;
+            const tr = document.createElement('tr');
+            const td1 = document.createElement('td');
+            const td2 = document.createElement('td');
+            td1.textContent = k;
+            const code = document.createElement('code');
+            code.textContent = String(v);
+            td2.appendChild(code);
+            tr.appendChild(td1);
+            tr.appendChild(td2);
+            tbody.appendChild(tr);
+          }
+          $('clashOut').textContent = 'proxies:\n  - ' + toYaml(clash, 4).replace(/^    /, '');
+          $('singboxOut').textContent = JSON.stringify(singbox, null, 2);
+          $('resultArea').style.display = 'block';
+        } catch (err) {
+          $('resultArea').style.display = 'none';
+          $('errBox').textContent = '解析失败：' + (err && err.message ? err.message : String(err));
+          $('errBox').style.display = 'block';
+        }
+      }
+
+      async function copyText(id, btn) {
+        const text = $(id).textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          const old = btn.textContent;
+          btn.textContent = '已复制';
+          setTimeout(() => { btn.textContent = old; }, 1400);
+        } catch {
+          alert('复制失败，请手动选中代码块复制。');
+        }
+      }
+
+      $('btnParse').addEventListener('click', render);
+      $('btnCopyClash').addEventListener('click', (e) => copyText('clashOut', e.target));
+      $('btnCopySingbox').addEventListener('click', (e) => copyText('singboxOut', e.target));
+      $('btnClear').addEventListener('click', () => {
+        $('uriInput').value = '';
+        $('resultArea').style.display = 'none';
+        $('errBox').style.display = 'none';
+      });
+      $('btnSampleVless').addEventListener('click', () => {
+        $('uriInput').value = 'vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.cloudflare.com&fp=chrome&pbk=DemoPublicKey1234567890abcdef&sid=a1b2c3d4&type=tcp#Tokyo-Reality-Demo';
+        render();
+      });
+      $('btnSampleHy2').addEventListener('click', () => {
+        $('uriInput').value = 'hy2://demo-pass-2026@203.0.113.20:443?sni=hy2.example.com&obfs=salamander&obfs-password=salamander-key&insecure=0#SG-Hysteria2-Demo';
+        render();
+      });
+      $('btnSampleVmess').addEventListener('click', () => {
+        const sample = { v: '2', ps: 'US-WS-TLS-Demo', add: '203.0.113.30', port: '443', id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', aid: '0', scy: 'auto', net: 'ws', type: 'none', host: 'ws.example.com', path: '/ray', tls: 'tls', sni: 'ws.example.com' };
+        $('uriInput').value = 'vmess://' + btoa(JSON.stringify(sample));
+        render();
+      });
+    })();
+  </script>
+</body>
+</html>

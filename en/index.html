@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google-site-verification" content="ZY63LbCbsyjAQzP1dPkogjUu_ahBY5bMHkI6t80KKMM" />
+  <title>2026 Censorship Circumvention &amp; Proxy Protocol Reference | WallMama Docs</title>
+  <meta name="description" content="Technical reference on modern censorship circumvention protocols (VLESS Reality, Hysteria 2, Trojan, WireGuard), privacy-focused VPN tradeoffs, and offline URI parsing tools.">
+  <link rel="canonical" href="https://wallmama.github.io/en/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://wallmama.github.io/">
+  <link rel="alternate" hreflang="zh-Hant" href="https://wallmama.github.io/zh-tw/">
+  <link rel="alternate" hreflang="en" href="https://wallmama.github.io/en/">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/">WallMama Docs</a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">中文总览</a>
+        <a href="/protocols/">Protocols (ZH)</a>
+        <a href="/tools/uri-parser/">URI Parser Tool</a>
+        <a href="/zh-tw/">繁體中文</a>
+        <a href="/en/" class="active">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>2026 Censorship Circumvention &amp; VPN Technical Reference</h1>
+    <p class="lead">An independent, static engineering note summarizing how modern Deep Packet Inspection (DPI) affects mainstream VPN protocols, and how modern proxy stacks stay reliable across restrictive networks.</p>
+    <p class="meta-line">Last updated: 2026-12-19 · Static GitHub Pages documentation · Zero tracking</p>
+
+    <h2>1. Why Standard VPN Protocols Struggle Under Active Probing</h2>
+    <p>In heavily filtered networks such as mainland China, traffic classification goes far beyond simple IP blacklists. Modern middleboxes combine SNI inspection, TLS handshake fingerprinting (JA3/JA4), packet-length timing analysis, and active probing of suspicious endpoints.</p>
+    <ul>
+      <li>Vanilla WireGuard and OpenVPN have distinct handshake patterns that allow automated classifiers to drop sessions within seconds.</li>
+      <li>Standard TLS-based proxies can still expose "TLS-in-TLS" packet size bursts unless paired with flow-control padding (such as XTLS-Vision or AnyTLS).</li>
+      <li>QUIC-based transports like Hysteria 2 perform well over lossy transpacific links, though UDP throttling during peak hours makes a TCP fallback essential.</li>
+    </ul>
+
+    <h2>2. Choosing Between Commercial VPNs and Modern Proxy Stacks</h2>
+    <p>For travelers and engineers visiting restrictive regions, reliability depends on whether a service actively maintains obfuscated transport protocols rather than relying on off-the-shelf WireGuard servers:</p>
+    <ul>
+      <li>For real-world connectivity benchmarks of commercial apps tested from inside mainland networks, see the <a href="https://www.vpnjust.com/best-vpn-china/">VPNJust 2026 China VPN Connectivity Tests</a> and the <a href="https://www.wallmama.com/en/best-vpn-china/">WallMama English China VPN Field Notes</a>.</li>
+      <li>For users in open networks prioritizing strict no-logs architecture, transparent audits, and port-forwarding tradeoffs rather than anti-DPI obfuscation, compare privacy-first providers in <a href="https://www.vpnjust.com/mullvad-vs-protonvpn/">Mullvad vs Proton VPN Technical Comparison</a>.</li>
+    </ul>
+
+    <h2>3. Practical Pre-Trip &amp; Debugging Checklist</h2>
+    <ol>
+      <li>Install client software and download offline configuration backups before entering any restrictive network; vendor domains and app stores are frequently unreachable once inside.</li>
+      <li>Keep two independent transport paths ready (for example, a home-routed international roaming eSIM alongside a TCP Reality or obfuscated VPN client).</li>
+      <li>Inspect proxy share URIs locally before importing them into Clash Meta or Sing-box using our <a href="/tools/uri-parser/">client-side Proxy URI Parser</a> (runs 100% offline in your browser).</li>
+    </ol>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <a href="/">&larr; Home</a> · <a href="/tools/uri-parser/">Offline URI Parser</a> · <a href="https://github.com/wallmama/wallmama.github.io" rel="noopener">Source on GitHub</a>
+    </div>
+  </footer>
+</body>
+</html>
