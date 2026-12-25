@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google-site-verification" content="ZY63LbCbsyjAQzP1dPkogjUu_ahBY5bMHkI6t80KKMM" />
+  <title>Proton VPN NAT-PMP + qBittorrent Auto Port Sync Script &amp; Generator | WallMama Tools</title>
+  <meta name="description" content="Free open-source Bash script, systemd unit, and Gluetun Docker Compose generator to automatically renew Proton VPN NAT-PMP forwarded ports every 45s and sync qBittorrent WebUI.">
+  <link rel="canonical" href="https://wallmama.github.io/tools/proton-port-sync/">
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin: 16px 0 18px;
+    }
+    .field label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 5px;
+      color: var(--muted);
+    }
+    .field input, .field select {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .tab-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 14px 0 10px;
+    }
+    .tab-btn {
+      cursor: pointer;
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+    .status-note {
+      font-size: 0.85rem;
+      color: var(--ok-text);
+      margin-left: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/">WallMama Docs</a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">中文总览</a>
+        <a href="/protocols/">Protocols</a>
+        <a href="/tools/" class="active">Offline Tools</a>
+        <a href="/zh-tw/">繁體中文</a>
+        <a href="/en/">English</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Proton VPN NAT-PMP + qBittorrent Auto Port Sync</h1>
+    <p class="lead">Open-source script and config generator that renews Proton VPN's 60-second dynamic NAT-PMP lease every 45 seconds and pushes the active port straight into qBittorrent WebUI whenever it changes.</p>
+    <p class="meta-line"><span class="badge">100% Client-Side Generator · Zero Upload</span> · Updated 2026-12-25 · <a href="/tools/proton-port-sync/proton-qb-port-sync.sh" download>Download standalone .sh script</a></p>
+
+    <div class="callout">
+      Need the complete Proton VPN + WireGuard NAT-PMP configuration walkthrough, qBittorrent interface binding checklist, or port reachability test steps? Read the full <a href="https://www.vpnjust.com/proton-vpn-port-forwarding/">Proton VPN Port Forwarding Setup Guide on VPNJust</a>.
+    </div>
+
+    <h2>1. Configure Your Local Parameters</h2>
+    <p>Everything is rendered locally in your browser. Credentials stay on your machine (or leave Username/Password blank if you enable "Bypass authentication for clients on localhost" in qBittorrent WebUI settings).</p>
+
+    <div class="field-grid">
+      <div class="field">
+        <label for="qbitUrl">qBittorrent WebUI URL</label>
+        <input id="qbitUrl" type="text" value="http://127.0.0.1:8080">
+      </div>
+      <div class="field">
+        <label for="gateway">Proton NAT-PMP Gateway</label>
+        <input id="gateway" type="text" value="10.2.0.1">
+      </div>
+      <div class="field">
+        <label for="interval">Renew Interval (seconds)</label>
+        <input id="interval" type="number" min="15" max="55" value="45">
+      </div>
+      <div class="field">
+        <label for="qbitUser">qBittorrent Username (optional)</label>
+        <input id="qbitUser" type="text" placeholder="Leave blank for localhost bypass">
+      </div>
+      <div class="field">
+        <label for="qbitPass">qBittorrent Password (optional)</label>
+        <input id="qbitPass" type="text" placeholder="Set via env file in production">
+      </div>
+      <div class="field">
+        <label for="vpnCountry">Gluetun Country (Docker tab)</label>
+        <input id="vpnCountry" type="text" value="Netherlands">
+      </div>
+    </div>
+
+    <h2>2. Generated Deployment Output</h2>
+    <div class="tab-row" role="tablist">
+      <button class="tab-btn active" type="button" data-tab="bash">Linux / macOS Bash Script</button>
+      <button class="tab-btn" type="button" data-tab="systemd">Linux systemd Service</button>
+      <button class="tab-btn" type="button" data-tab="docker">Docker Compose (Gluetun)</button>
+    </div>
+
+    <div class="btn-row">
+      <button id="copyBtn" class="btn primary" type="button">Copy Output</button>
+      <button id="dlBtn" class="btn" type="button">Download File</button>
+      <span id="copyStatus" class="status-note" aria-live="polite"></span>
+    </div>
+
+    <pre><code id="outputCode"></code></pre>
+
+    <h2>3. Prerequisites &amp; Leak Prevention Checklist</h2>
+    <ol>
+      <li>Install <code>natpmpc</code> and <code>curl</code>: on Debian/Ubuntu run <code>sudo apt install natpmpc curl</code>; on macOS run <code>brew install libnatpmp</code>.</li>
+      <li>Ensure your Proton VPN WireGuard or OpenVPN profile was generated with NAT-PMP (Port Forwarding) toggled On at <code>account.protonvpn.com</code> and connected to a P2P-enabled server.</li>
+      <li>In qBittorrent, enable the Web UI (Tools &rarr; Options &rarr; Web UI) and uncheck <code>Use UPnP / NAT-PMP port forwarding from my router</code> so Proton manages the port exclusively.</li>
+      <li>Bind qBittorrent strictly to the Proton VPN network interface under Advanced &rarr; Network interface so your home IP can never leak if the tunnel drops.</li>
+    </ol>
+
+    <h2>Related References</h2>
+    <ul>
+      <li><a href="https://www.vpnjust.com/proton-vpn-port-forwarding/">Proton VPN Port Forwarding Setup Guide (Windows, Linux, macOS &amp; Docker)</a> — step-by-step NAT-PMP setup and open-port testing.</li>
+      <li><a href="https://www.vpnjust.com/mullvad-vs-protonvpn/">Mullvad vs Proton VPN Comparison</a> — why Proton VPN remains the top open-source pick for P2P port forwarding after Mullvad retired the feature.</li>
+      <li><a href="/tools/proton-port-sync/proton-qb-port-sync.sh">Raw standalone script (proton-qb-port-sync.sh)</a> — ready to audit or fetch directly via <code>curl</code>.</li>
+    </ul>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <a href="/tools/">&larr; Back to Offline Tools</a> · <a href="/en/">English Docs</a> · <a href="https://github.com/wallmama/wallmama.github.io" rel="noopener">Source on GitHub</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const qbitUrlEl = document.getElementById('qbitUrl');
+      const gatewayEl = document.getElementById('gateway');
+      const intervalEl = document.getElementById('interval');
+      const qbitUserEl = document.getElementById('qbitUser');
+      const qbitPassEl = document.getElementById('qbitPass');
+      const countryEl = document.getElementById('vpnCountry');
+      const outputEl = document.getElementById('outputCode');
+      const copyBtn = document.getElementById('copyBtn');
+      const dlBtn = document.getElementById('dlBtn');
+      const statusEl = document.getElementById('copyStatus');
+      const tabs = document.querySelectorAll('.tab-btn');
+
+      let activeTab = 'bash';
+
+      function safeVal(el, fallback) {
+        const v = (el.value || '').trim();
+        return v || fallback;
+      }
+
+      function renderBash() {
+        const qUrl = safeVal(qbitUrlEl, 'http://127.0.0.1:8080');
+        const gw = safeVal(gatewayEl, '10.2.0.1');
+        const iv = safeVal(intervalEl, '45');
+        const user = (qbitUserEl.value || '').trim();
+        const pass = (qbitPassEl.value || '').trim();
+
+        return `#!/usr/bin/env bash
+# Proton VPN NAT-PMP -> qBittorrent Auto Port Sync
+# Generated at https://wallmama.github.io/tools/proton-port-sync/
+set -euo pipefail
+
+PROTON_GATEWAY="${gw}"
+LEASE_TTL=60
+RENEW_INTERVAL="${iv}"
+QBIT_URL="${qUrl}"
+QBIT_USER="${user}"
+QBIT_PASS="${pass}"
+
+COOKIE_JAR="$(mktemp /tmp/proton-qb-cookie.XXXXXX)"
+trap 'rm -f "$COOKIE_JAR"; exit 0' INT TERM EXIT
+LAST_PORT=""
+
+sync_port() {
+  local port="$1"
+  local base="\${QBIT_URL%/}"
+  if [[ -n "$QBIT_USER" ]]; then
+    curl -fsS -c "$COOKIE_JAR" \\
+      --data-urlencode "username=\${QBIT_USER}" \\
+      --data-urlencode "password=\${QBIT_PASS}" \\
+      "\${base}/api/v2/auth/login" >/dev/null
+  fi
+  local payload
+  payload="$(printf '{"listen_port":%s,"upnp":false,"random_port":false}' "$port")"
+  curl -fsS -b "$COOKIE_JAR" --data-urlencode "json=\${payload}" \\
+    "\${base}/api/v2/app/setPreferences" >/dev/null
+  echo "[OK] Synced qBittorrent listen_port -> \${port}"
+}
+
+while true; do
+  UDP_OUT="$(natpmpc -a 1 0 udp "$LEASE_TTL" -g "$PROTON_GATEWAY" 2>&1 || true)"
+  TCP_OUT="$(natpmpc -a 1 0 tcp "$LEASE_TTL" -g "$PROTON_GATEWAY" 2>&1 || true)"
+  PORT="$(printf '%s\\n' "$UDP_OUT" | sed -nE 's/.*Mapped public port ([0-9]+).*/\\1/p' | head -n 1)"
+  TCP_PORT="$(printf '%s\\n' "$TCP_OUT" | sed -nE 's/.*Mapped public port ([0-9]+).*/\\1/p' | head -n 1)"
+
+  if [[ -n "$PORT" && "$PORT" == "$TCP_PORT" && "$PORT" != "$LAST_PORT" ]]; then
+    echo "[INFO] New Proton forwarded port: \${PORT}"
+    if sync_port "$PORT"; then
+      LAST_PORT="$PORT"
+    fi
+  fi
+  sleep "$RENEW_INTERVAL"
+done`;
+      }
+
+      function renderSystemd() {
+        const qUrl = safeVal(qbitUrlEl, 'http://127.0.0.1:8080');
+        const gw = safeVal(gatewayEl, '10.2.0.1');
+        const iv = safeVal(intervalEl, '45');
+        const user = (qbitUserEl.value || '').trim();
+        const pass = (qbitPassEl.value || '').trim();
+
+        return `# 1. Save script to /usr/local/bin/proton-qb-port-sync.sh and chmod +x
+# 2. Save this unit to /etc/systemd/system/proton-qb-port-sync.service
+# 3. Run: sudo systemctl daemon-reload && sudo systemctl enable --now proton-qb-port-sync
+
+[Unit]
+Description=Proton VPN NAT-PMP to qBittorrent Port Sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment="PROTON_GATEWAY=${gw}"
+Environment="RENEW_INTERVAL=${iv}"
+Environment="QBIT_URL=${qUrl}"
+Environment="QBIT_USER=${user}"
+Environment="QBIT_PASS=${pass}"
+ExecStart=/usr/local/bin/proton-qb-port-sync.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target`;
+      }
+
+      function renderDocker() {
+        const country = safeVal(countryEl, 'Netherlands');
+        return `# Docker Compose: Gluetun (Proton VPN WireGuard + NAT-PMP) + qBittorrent
+# Gluetun automatically refreshes Proton's 45s lease and writes the active port
+# to /tmp/gluetun/forwarded_port.
+
+services:
+  gluetun:
+    image: qmcgaw/gluetun:latest
+    container_name: gluetun
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    ports:
+      - 8080:8080 # qBittorrent WebUI
+    environment:
+      - VPN_SERVICE_PROVIDER=protonvpn
+      - VPN_TYPE=wireguard
+      - WIREGUARD_PRIVATE_KEY=YOUR_PROTON_WG_PRIVATE_KEY
+      - SERVER_COUNTRIES=${country}
+      - VPN_PORT_FORWARDING=on
+      - VPN_PORT_FORWARDING_PROVIDER=protonvpn
+      - VPN_PORT_FORWARDING_UP_COMMAND=/bin/sh -c 'wget -O- --retry-connrefused --post-data "json={\\"listen_port\\":{{PORTS}}}" http://127.0.0.1:8080/api/v2/app/setPreferences 2>&1'
+    restart: unless-stopped
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    network_mode: "service:gluetun"
+    depends_on:
+      - gluetun
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - WEBUI_PORT=8080
+    volumes:
+      - ./qbittorrent/config:/config
+      - ./downloads:/downloads
+    restart: unless-stopped`;
+      }
+
+      function updateOutput() {
+        if (activeTab === 'bash') outputEl.textContent = renderBash();
+        else if (activeTab === 'systemd') outputEl.textContent = renderSystemd();
+        else outputEl.textContent = renderDocker();
+        statusEl.textContent = '';
+      }
+
+      tabs.forEach(btn => {
+        btn.addEventListener('click', () => {
+          tabs.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeTab = btn.getAttribute('data-tab');
+          updateOutput();
+        });
+      });
+
+      [qbitUrlEl, gatewayEl, intervalEl, qbitUserEl, qbitPassEl, countryEl].forEach(el => {
+        el.addEventListener('input', updateOutput);
+      });
+
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(outputEl.textContent).then(() => {
+          statusEl.textContent = 'Copied to clipboard.';
+        });
+      });
+
+      dlBtn.addEventListener('click', () => {
+        const names = {
+          bash: 'proton-qb-port-sync.sh',
+          systemd: 'proton-qb-port-sync.service',
+          docker: 'docker-compose.yml'
+        };
+        const blob = new Blob([outputEl.textContent], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = names[activeTab];
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      updateOutput();
+    })();
+  </script>
+</body>
+</html>
